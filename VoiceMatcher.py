@@ -1,4 +1,4 @@
-#VER 0.67.2
+#VER 0.67.3
 
 errors = False
 
@@ -8,6 +8,11 @@ try:
     import pyaudio
 except ModuleNotFoundError:
     print("please install pyaudio")
+    errors = True
+try:
+    import time
+except ModuleNotFoundError:
+    print("please install time")
     errors = True
 try:
     import wave
@@ -61,7 +66,7 @@ if errors:
     input("press enter to quit")
     quit()
 
-RESOLUTION = 1 #resolution of spectrograms in ms
+RESOLUTION = 10 #resolution of spectrograms in ms
 
 
 
@@ -87,12 +92,13 @@ def load_settings():
         global OFFSET_LIMIT
         global LOWER_LIMIT_RANGE
         global UPPER_LIMIT_RANGE
+        global OVERWRITE
         OFFSET_LIMIT = int(data[0])
-        print(data)
         data[1] = data[1].split(sep=",")
         data[2] = data[2].split(sep=",")
         LOWER_LIMIT_RANGE = [int(data[1][0]), int(data[1][1])]
         UPPER_LIMIT_RANGE = [int(data[2][0]), int(data[2][1])]
+        OVERWRITE = {"false" : False, "true" : True}[data[4].lower()]
         try:
             offset_limit.config(to = OFFSET_LIMIT)
         except NameError:
@@ -115,7 +121,9 @@ load_settings()
     
 def open_settings():
     os.startfile("settings.txt")
-
+def gen_timestamp():
+    t = time.localtime(time.time())[:6]
+    return "{0}-{1}-{2} {3}.{4}.{5}.{6}".format(*t, str(round(time.time()-int(time.time()), 2))[2:])
 class AudioRecorder(tk.Frame):
     def __init__(self, parent, filename="output.wav",
                  sample_format=pyaudio.paInt16,
@@ -185,13 +193,11 @@ class AudioRecorder(tk.Frame):
         self.p = pyaudio.PyAudio()
         print("Recording")
 
-        self.stream = self.p.open(
-            format=self.sample_format,
+        self.stream = self.p.open(format=self.sample_format,
             channels=self.channels,
             rate=self.fs,
             frames_per_buffer=self.chunk,
-            input=True
-        )
+            input=True)
 
         while self.recording:
             try:
@@ -236,32 +242,25 @@ class AudioRecorder(tk.Frame):
         self._update()
 
     def stop_recording(self):
+        if OVERWRITE is False:
+            name = "({0})".format(gen_timestamp())+self.filename
+        else:
+            name = self.filename
         self.recording = False
         self.button_rec.config(text="Record")
-
-        # Wait for the recording thread to finish
         self.record_thread.join()
-
-        # Stop and close the stream
         self.stream.stop_stream()
         self.stream.close()
 
-        # Terminate PortAudio
         sample_width = self.p.get_sample_size(self.sample_format)
         self.p.terminate()
 
-        print("Finished recording")
-
-        # Save the recorded data
-        with wave.open(self.filename, 'wb') as wf:
+        with wave.open(name, 'wb') as wf:
             wf.setnchannels(self.channels)
             wf.setsampwidth(sample_width)
             wf.setframerate(self.fs)
             wf.writeframes(b''.join(self.frames))
-
-        print(f"Saved recording to {self.filename}")
-        self.choose_file(name = self.filename)
-                
+        self.choose_file(name = name)
     def show_spectrogram(self, audio = RECORDING_FILE_NAME, new = False):
         y, sr = librosa.load(audio)
         stft = librosa.stft(y)
@@ -346,7 +345,7 @@ Defaulting to 0Hz-5000Hz.''')
 
 if __name__ == "__main__":
     root = tk.Tk()
-    root.title("Voice Matcher v0.67.2")
+    root.title("Voice Matcher v0.67.3")
     LOWER_LIMIT = tk.IntVar(value = 0)
     UPPER_LIMIT = tk.IntVar(value = 5000)
     OFFSET = tk.IntVar(value = 0)
