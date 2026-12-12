@@ -1,4 +1,4 @@
-#VER 0.67
+#VER 0.67.1
 
 errors = False
 try:
@@ -59,6 +59,9 @@ def pop_up(message, icon = "warning"):
                        "icon" : {"warning" : messagebox.WARNING, "error" : messagebox.ERROR}[icon],
                        "type" : messagebox.OK}).show()
 
+def avg(arr):
+    return sum(arr)/len(arr)
+
 
 
 class AudioRecorder(tk.Frame):
@@ -90,18 +93,23 @@ class AudioRecorder(tk.Frame):
         self.button_display = tk.Button(
             self,
             text="Compare",
-            command = None
+            command = self.compare_streams
             )
         self.button_choose.pack(padx=10, pady=10, side = "left")
         self.button_rec.pack(padx=10, pady=10, side = "left")
         self.button_display.pack(padx=10, pady=10, side = "left")
         self.recordings = []
+        self.spectrograms = []
 
     def _update(self):
         while len(self.recordings) > 2:
             t = self.recordings[::-1]
             t.pop()
             self.recordings = t[::-1]
+        while len(self.spectrograms) > 2:
+            t = self.spectrograms[::-1]
+            t.pop()
+            self.spectrograms = t[::-1]
 
     def toggle_recording(self):
         if not self.recording:
@@ -227,48 +235,57 @@ Defaulting to 0Hz-5000Hz.''')
                 pop_up('''Error setting lower and upper limits.
 
 Defaulting to 0Hz-5000Hz.''')
+                ax.set_ylim(0, 5000)
+        x = img.get_array()
+        self.spectrograms.append(x)
         self._update()
         plt.show()
     def compare_streams(self, chunk=1024):
-        wf1 = wave.open(self.recordings[0], 'rb')
-        wf2 = wave.open(self.recordings[1], 'rb')
-
-        # Check compatibility
-        if (wf1.getframerate() != wf2.getframerate() or
-            wf1.getnchannels() != wf2.getnchannels() or
-            wf1.getsampwidth() != wf2.getsampwidth()):
-            raise ValueError("Audio streams must have matching formats")
-
-        differences = []
-
-        while True:
-
-            data1 = wf1.readframes(chunk)
-            data2 = wf2.readframes(chunk)
-
-            if not data1 or not data2:
-                break
-
-            # Convert PCM data into numpy arrays
-            audio1 = np.frombuffer(data1, dtype=np.int16)
-            audio2 = np.frombuffer(data2, dtype=np.int16)
-
-            # Calculate difference
-            difference = audio1.astype(np.int32) - audio2.astype(np.int32)
-
-            differences.append(difference)
-
-        wf1.close()
-        wf2.close()
-
-        return np.concatenate(differences)
+        a, b = self.spectrograms
+        sa, sb = a.shape, b.shape
+        if sa[0] != sb[0]:
+            pop_up(f"vertical dimensions of samples do not match: {sa[0]}, {sb[0]}", icon = "error")
+            return None
+        #trim the longer clip
+        if sa[1] < sb[1]:
+            b = b[:,:sa[1]]
+        else:
+            a = a[:,:sb[1]]
+        #normalise both audio clips
+        distr_a = [min([min(a[i]) for i in range(len(a))]),
+                   max([max(a[i]) for i in range(len(a))]),
+                   avg([avg(a[i]) for i in range(len(a))])]
+        distr_b = [min([min(b[i]) for i in range(len(b))]),
+                   max([max(b[i]) for i in range(len(b))]),
+                   avg([avg(b[i]) for i in range(len(b))])]
+        '''if distr_a[1]-distr_a[0] > distr_b[1]-distr_b[0]: #fix db range
+            a *= (distr_b[1]-distr_b[0])/(distr_a[1]-distr_a[0])
+            distr_a[0] = min([min(a[i]) for i in range(len(a))])
+            print("re-scaling Sample 1 by {0}".format((distr_b[1]-distr_b[0])/(distr_a[1]-distr_a[0])))
+        else:
+            b *= (distr_a[1]-distr_a[0])/(distr_b[1]-distr_b[0])
+            distr_b[0] = min([min(b[i]) for i in range(len(b))])
+            print("re-scaling Sample 2 by {0}".format((distr_a[1]-distr_a[0])/(distr_b[1]-distr_b[0]))'''
+        if distr_a[0] < distr_b[0]: #fix db offset
+            a += distr_b[0]-distr_a[0]
+        else:
+            b += distr_a[0]-distr_b[0]
+        print(f"normalised: {distr_a}, {distr_b}")
+        diff = a-b
+        fig, ax = plt.subplots()
+        print("generating")
+        img = librosa.display.specshow(diff.data, sr = "44100", hop_length = "1024")
+        librosa.display.colorbar_db(img)
+        plt.show()
+        #todo: allow manual time offset for one sample
+        return diff
         
 
 
 # Example usage
 if __name__ == "__main__":
     root = tk.Tk()
-    root.title("Voice Matcher v0.67")
+    root.title("Voice Matcher v0.67.1")
     LOWER_LIMIT = tk.IntVar(value = 0)
     UPPER_LIMIT = tk.IntVar(value = 5000)
     instructions = tk.Label(master = root, text =
