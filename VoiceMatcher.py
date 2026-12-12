@@ -1,9 +1,12 @@
-#VER 0.67.3
+#VER 0.67.5
 
 errors = False
 
-
-
+try:
+    import winsound
+except ModuleNotFoundError:
+    print("please install winsound")
+    errors = True
 try:
     import pyaudio
 except ModuleNotFoundError:
@@ -65,8 +68,10 @@ except ModuleNotFoundError:
 if errors:
     input("press enter to quit")
     quit()
+import threading
 
 RESOLUTION = 10 #resolution of spectrograms in ms
+AUDIO_LIMIT = 2 #number of audio files to store
 
 
 
@@ -81,6 +86,67 @@ def pop_up(message, icon = "warning"):
 def avg(arr):
     return sum(arr)/len(arr)
 
+def wav_length(filename):
+    with wave.open(filename, "rb") as wav:
+        return wav.getnframes()/wav.getframerate()
+
+playback_after_id = None
+
+def play_wav(filename):
+    global playback_after_id
+    if filename[::-1][:3][::-1] != "wav":
+        pop_up("Sorry, only .wav playback is currently supported!", "error")
+        stop_wav()
+        return None
+
+    stop_wav(False)
+
+    duration = wav_length(filename)
+
+    winsound.PlaySound(
+        filename,
+        winsound.SND_FILENAME | winsound.SND_ASYNC
+    )
+
+    playback_after_id = root.after(
+        int(duration * 1000),
+        stop_callback
+    )
+
+def stop_callback():
+    global playback_after_id
+    playback_after_id = None
+    # Put any code you want executed when playback finishes here.
+    p_b.configure(image = PLAY_ICON, command = _play_wav)
+
+def stop_wav(icon_update = True):
+    global playback_after_id
+
+    winsound.PlaySound(None, 0)
+
+    if playback_after_id is not None:
+        root.after_cancel(playback_after_id)
+        playback_after_id = None
+    if icon_update:
+        p_b.configure(image = PLAY_ICON, command = _play_wav)
+
+def _play_wav():
+    try:
+        p_b.configure(image = STOP_ICON, command = stop_wav)
+        play_wav(recorder.filenames[PLAYBACK_SEL.get()])
+    except IndexError:
+        pop_up("Audio {0} has not yet been recorded/selected!".format(PLAYBACK_SEL.get()+1))
+        stop_wav()
+    except FileNotFoundError:
+        pop_up(f"Could not find {recorder.filenames[PLAYBACK_SEL.get()]}", icon = "error")
+        stop_wav()
+    except Exception as e:
+        pop_up(f'''A Strange Error occured:
+{e}''', icon = "error")
+        stop_wav()
+        raise Exception
+
+    
 
 def load_settings():
     try:
@@ -160,16 +226,22 @@ class AudioRecorder(tk.Frame):
         self.button_display.grid(row = 0, column = 2, padx=10, pady=10)
         self.recordings = []
         self.spectrograms = []
+        self.filenames = []
 
     def _update(self):
-        while len(self.recordings) > 2:
+        while len(self.recordings) > AUDIO_LIMIT:
             t = self.recordings[::-1]
             t.pop()
             self.recordings = t[::-1]
-        while len(self.spectrograms) > 2:
+        while len(self.spectrograms) >AUDIO_LIMIT:
             t = self.spectrograms[::-1]
             t.pop()
             self.spectrograms = t[::-1]
+        while len(self.filenames) > AUDIO_LIMIT:
+            t = self.filenames[::-1]
+            t.pop()
+            self.filenames = t[::-1]
+
 
     def toggle_recording(self):
         if not self.recording:
@@ -238,6 +310,7 @@ class AudioRecorder(tk.Frame):
                     break
                 frames.append(data)
             self.recordings.append(frames)
+            self.filenames.append(self.opened_file)
         self.show_spectrogram(audio = self.opened_file)
         self._update()
 
@@ -342,56 +415,78 @@ Defaulting to 0Hz-5000Hz.''')
         plt.show()
         return diff
         
+#TODO
+#Rework the audio loading so that any recording automatically goes into slot 1 and any file is loaded into slot 2
+#Header labels for each tkinter section
+
 
 if __name__ == "__main__":
     root = tk.Tk()
-    root.title("Voice Matcher v0.67.3")
+    root.title("Voice Matcher v0.67.5")
+    root.resizable(0, 0)
     LOWER_LIMIT = tk.IntVar(value = 0)
     UPPER_LIMIT = tk.IntVar(value = 5000)
     OFFSET = tk.IntVar(value = 0)
+    PLAYBACK_SEL = tk.IntVar(value = 0)
     REFRESH_ICON = tk.PhotoImage(file = "refresh.png")
     REFRESH_ICON = REFRESH_ICON.subsample(13)
+    PLAY_ICON = tk.PhotoImage(file = "play.png")
+    PLAY_ICON = PLAY_ICON.subsample(13)
+    STOP_ICON = tk.PhotoImage(file = "stop.png")
+    STOP_ICON = STOP_ICON.subsample(13)
 
     instructions = tk.Label(master=root, text='''1. Select an audio file using "Base Audio"
 2. Record your own audio to compare
 3. Set the offset to align the two waveforms
 4. Press "Compare" to generate a third spectrogram
     of the differences between the two recordings''', justify="left", anchor="w")
-    instructions.grid(row=0, column=0, columnspan=2, sticky="w")
+    instructions.grid(row=0, column=0, columnspan=10, sticky="w")
 
     line = ttk.Separator(root, orient="horizontal")
-    line.grid(row=1, column=0, columnspan=2, sticky="ew", pady=5)
+    line.grid(row=1, column=0, columnspan=10, sticky="ew", pady=5)
 
     recorder = AudioRecorder(root, filename = RECORDING_FILE_NAME)
-    recorder.grid(row=2, column=0, columnspan=2, sticky="w")
+    recorder.grid(row=2, column=0, columnspan=10, sticky="w")
 
     line = ttk.Separator(root, orient="horizontal")
-    line.grid(row=3, column=0, columnspan=2, sticky="ew", pady=5)
+    line.grid(row=3, column=0, columnspan=10, sticky="ew", pady=5)
 
     label_u = tk.Label(master=root, text="Upper Limit (Hz)")
     label_u.grid(row=4, column=0, sticky="w")
     upper_display_limit = tk.Scale(from_=500, to=12000, orient="horizontal", variable=UPPER_LIMIT, length=200)
-    upper_display_limit.grid(row=4, column=1, sticky="w")
+    upper_display_limit.grid(row=4, column=1, columnspan = 10, sticky="nw", padx =(0, 10))
 
     label_l = tk.Label(master=root, text="Lower Limit (Hz)")
     label_l.grid(row=5, column=0, sticky="w")
     lower_display_limit = tk.Scale(from_=0, to=500, orient="horizontal", variable=LOWER_LIMIT, length=200)
-    lower_display_limit.grid(row=5, column=1, sticky="w")
+    lower_display_limit.grid(row=5, column=1, columnspan = 10, sticky="w", padx =(0, 10))
 
     label_o = tk.Label(master=root, text="Offset (ms)")
     label_o.grid(row=6, column=0, sticky="w")
     offset_limit = tk.Scale(from_=0, to=OFFSET_LIMIT, orient="horizontal", variable=OFFSET, length=200) #a bit buggy
-    offset_limit.grid(row=6, column=1, sticky="w")
+    offset_limit.grid(row=6, column=1, columnspan = 10, sticky="nw", padx =(0, 10))
 
     line = ttk.Separator(root, orient="horizontal")
-    line.grid(row=7, column=0, columnspan=2, sticky="ew", pady=5)
+    line.grid(row=7, column=0, columnspan=10, sticky="ew", pady=5)
 
     s_b = tk.Button(root, text = "Open Settings", command = open_settings)
     r_b = tk.Button(root, image = REFRESH_ICON, command = load_settings)
-    s_b.grid(row =8, column = 0, pady=5)
-    r_b.grid(row =8, column = 1, sticky = "w", pady=5)
+    s_b.grid(row =100, column = 0, pady=5)
+    r_b.grid(row =100, column = 1, sticky = "w", pady=5)
     line = ttk.Separator(root, orient="horizontal")
-    line.grid(row=9, column=0, columnspan=2, sticky="ew", pady=5)
+    line.grid(row=101, column=0, columnspan=10, sticky="ew", pady=5)
+
+    p_l = tk.Label(root, text  = "Playback Loaded Audio")
+    p_l.grid(row = 10, column = 0, sticky = "w", pady = 5)
+    for i in range(AUDIO_LIMIT):
+        p_l = tk.Label(root, text  = f"Audio {i+1}:")
+        p_l.grid(row = 11+i, column = 0, sticky = "w")
+        playback_select = tk.Radiobutton(root, variable = PLAYBACK_SEL, value = i)
+        playback_select.grid(row = 11+i, column = 1, padx = (0.9,0))
+    p_b = tk.Button(root, image = PLAY_ICON, command = _play_wav)
+    p_b.grid(row = 10, column = 1, sticky = "w")
+    line = ttk.Separator(root, orient="horizontal")
+    line.grid(row=13, column=0, columnspan=10, sticky="ew", pady=5)
     root.grid_columnconfigure(1, weight=1)
     root.mainloop()
 
