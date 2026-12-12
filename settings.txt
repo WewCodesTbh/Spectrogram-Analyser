@@ -1,0 +1,4 @@
+offset limit = 500
+lower limit range = (0, 500)
+upper limit rage = (500, 20000)
+recording file name = output3
