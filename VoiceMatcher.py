@@ -1,6 +1,9 @@
-#VER 0.67.1
+#VER 0.67.2
 
 errors = False
+
+
+
 try:
     import pyaudio
 except ModuleNotFoundError:
@@ -38,6 +41,7 @@ except ModuleNotFoundError:
     errors = True
 try:
     import tkinter as tk
+    from tkinter import ttk
     from tkinter import messagebox
     import tkinter.filedialog
 except ModuleNotFoundError:
@@ -48,9 +52,19 @@ try:
 except ModuleNotFoundError:
     print("please install threading")
     errors = True
+try:
+    import os
+except ModuleNotFoundError:
+    print("please install os")
+    errors = True
 if errors:
     input("press enter to quit")
     quit()
+
+RESOLUTION = 1 #resolution of spectrograms in ms
+
+
+
 
 def pop_up(message, icon = "warning"):
     '''two types, warning is a yellow triangle warning sign, error is a red X'''
@@ -63,6 +77,44 @@ def avg(arr):
     return sum(arr)/len(arr)
 
 
+def load_settings():
+    try:
+        f = open("settings.txt")
+        data = f.read();f.close()
+        data = [i.replace(" ", "").replace("(", "").replace(")","").split(sep="=")[1] for i in data.split(sep="\n")]
+        global RECORDING_FILE_NAME
+        RECORDING_FILE_NAME = data[3]+".wav"
+        global OFFSET_LIMIT
+        global LOWER_LIMIT_RANGE
+        global UPPER_LIMIT_RANGE
+        OFFSET_LIMIT = int(data[0])
+        print(data)
+        data[1] = data[1].split(sep=",")
+        data[2] = data[2].split(sep=",")
+        LOWER_LIMIT_RANGE = [int(data[1][0]), int(data[1][1])]
+        UPPER_LIMIT_RANGE = [int(data[2][0]), int(data[2][1])]
+        try:
+            offset_limit.config(to = OFFSET_LIMIT)
+        except NameError:
+            pass
+        try:
+            lower_display_limit.config(from_ = LOWER_LIMIT_RANGE[0], to = LOWER_LIMIT_RANGE[1])
+        except NameError:
+            pass
+        try:
+            upper_display_limit.config(from_ = UPPER_LIMIT_RANGE[0], to = UPPER_LIMIT_RANGE[1])
+        except NameError:
+            pass
+        
+    except FileNotFoundError:
+        pop_up("settings.txt missing!", icon = "error")
+    except (TypeError, ValueError, AttributeError):
+        pop_up("An error occured loading settings, if this error persists redownload the default settings file", icon = "error")
+
+load_settings()
+    
+def open_settings():
+    os.startfile("settings.txt")
 
 class AudioRecorder(tk.Frame):
     def __init__(self, parent, filename="output.wav",
@@ -95,9 +147,9 @@ class AudioRecorder(tk.Frame):
             text="Compare",
             command = self.compare_streams
             )
-        self.button_choose.pack(padx=10, pady=10, side = "left")
-        self.button_rec.pack(padx=10, pady=10, side = "left")
-        self.button_display.pack(padx=10, pady=10, side = "left")
+        self.button_choose.grid(row = 0, column = 0, padx=10, pady=10)
+        self.button_rec.grid(row = 0, column = 1, padx=10, pady=10)
+        self.button_display.grid(row = 0, column = 2, padx=10, pady=10)
         self.recordings = []
         self.spectrograms = []
 
@@ -210,13 +262,14 @@ class AudioRecorder(tk.Frame):
         print(f"Saved recording to {self.filename}")
         self.choose_file(name = self.filename)
                 
-    def show_spectrogram(self, audio = "output.wav", new = False):
+    def show_spectrogram(self, audio = RECORDING_FILE_NAME, new = False):
         y, sr = librosa.load(audio)
         stft = librosa.stft(y)
+        hop_length = int(RESOLUTION/1000*sr)
         if not new:
             #create spectragram
             fig, ax = plt.subplots()
-            img = librosa.display.specshow(stft, x_axis="time", y_axis="hz", vscale="dB")
+            img = librosa.display.specshow(stft, x_axis="time", y_axis="hz", vscale="dB", hop_length = hop_length)
             librosa.display.colorbar_db(img)
             try:
                 ax.set_ylim(int(LOWER_LIMIT.get()), int(UPPER_LIMIT.get()))
@@ -227,7 +280,7 @@ Defaulting to 0Hz-5000Hz.''')
                 ax.set_ylim(0, 5000)
         if new:
             fig, ax = plt.subplots()
-            img = librosa.display.specshow(stft, x_axis="time", y_axis="hz", vscale="dB")
+            img = librosa.display.specshow(stft, x_axis="time", y_axis="hz", vscale="dB", hop_length = hop_length)
             librosa.display.colorbar_db(img)
             try:
                 ax.set_ylim(int(LOWER_LIMIT.get()), int(UPPER_LIMIT.get()))
@@ -241,15 +294,26 @@ Defaulting to 0Hz-5000Hz.''')
         self._update()
         plt.show()
     def compare_streams(self, chunk=1024):
-        a, b = self.spectrograms
+        #offset is given in ms but each spectogram bucket is of width RESOLUTION ms
+        try:
+            a, b = self.spectrograms
+        except ValueError:
+            pop_up("Not enough recordings stored to compare!", icon = "error")
         sa, sb = a.shape, b.shape
         if sa[0] != sb[0]:
             pop_up(f"vertical dimensions of samples do not match: {sa[0]}, {sb[0]}", icon = "error")
             return None
-        #trim the longer clip
+        #offset the shorter clip and trim the longer clip
         if sa[1] < sb[1]:
-            b = b[:,:sa[1]]
+            #can't just concat a big array of zeros at once because numpy is a crybaby
+            a = np.pad(a, ((0, 0), (OFFSET.get()//RESOLUTION, 0)), mode='constant')
         else:
+            b = np.pad(b, ((0, 0), (OFFSET.get()//RESOLUTION, 0)), mode='constant')
+        #need to trim after offset
+        sa, sb = a.shape, b.shape
+        if sa[1] < sb[1]: #a is shorter than b
+            b = b[:,:sa[1]] #trim b
+        else: #b is shorter than a
             a = a[:,:sb[1]]
         #normalise both audio clips
         distr_a = [min([min(a[i]) for i in range(len(a))]),
@@ -277,31 +341,59 @@ Defaulting to 0Hz-5000Hz.''')
         img = librosa.display.specshow(diff.data, sr = "44100", hop_length = "1024")
         librosa.display.colorbar_db(img)
         plt.show()
-        #todo: allow manual time offset for one sample
         return diff
         
 
-
-# Example usage
 if __name__ == "__main__":
     root = tk.Tk()
-    root.title("Voice Matcher v0.67.1")
+    root.title("Voice Matcher v0.67.2")
     LOWER_LIMIT = tk.IntVar(value = 0)
     UPPER_LIMIT = tk.IntVar(value = 5000)
-    instructions = tk.Label(master = root, text =
-                            '''1. Select an audio file using "Base Audio"
-2. Record your own audio to compare
-3. Press "Compare" to generate a third spectrogram of
-   the differences between the two recordings''',
-                            justify = "left", anchor = "w")
-    instructions.pack()
-    recorder = AudioRecorder(root)
-    recorder.pack(anchor = "w")
-    upper_display_limit = tk.Scale(from_ = 500, to = 20000, orient = "horizontal", variable = UPPER_LIMIT, length = 200)
-    upper_display_limit.pack(anchor = "w")
-    lower_display_limit = tk.Scale(from_ = 0, to = 500, orient = "horizontal", variable = LOWER_LIMIT, length = 200)
-    lower_display_limit.pack(anchor = "w")
+    OFFSET = tk.IntVar(value = 0)
+    REFRESH_ICON = tk.PhotoImage(file = "refresh.png")
+    REFRESH_ICON = REFRESH_ICON.subsample(13)
 
+    instructions = tk.Label(master=root, text='''1. Select an audio file using "Base Audio"
+2. Record your own audio to compare
+3. Set the offset to align the two waveforms
+4. Press "Compare" to generate a third spectrogram
+    of the differences between the two recordings''', justify="left", anchor="w")
+    instructions.grid(row=0, column=0, columnspan=2, sticky="w")
+
+    line = ttk.Separator(root, orient="horizontal")
+    line.grid(row=1, column=0, columnspan=2, sticky="ew", pady=5)
+
+    recorder = AudioRecorder(root, filename = RECORDING_FILE_NAME)
+    recorder.grid(row=2, column=0, columnspan=2, sticky="w")
+
+    line = ttk.Separator(root, orient="horizontal")
+    line.grid(row=3, column=0, columnspan=2, sticky="ew", pady=5)
+
+    label_u = tk.Label(master=root, text="Upper Limit (Hz)")
+    label_u.grid(row=4, column=0, sticky="w")
+    upper_display_limit = tk.Scale(from_=500, to=12000, orient="horizontal", variable=UPPER_LIMIT, length=200)
+    upper_display_limit.grid(row=4, column=1, sticky="w")
+
+    label_l = tk.Label(master=root, text="Lower Limit (Hz)")
+    label_l.grid(row=5, column=0, sticky="w")
+    lower_display_limit = tk.Scale(from_=0, to=500, orient="horizontal", variable=LOWER_LIMIT, length=200)
+    lower_display_limit.grid(row=5, column=1, sticky="w")
+
+    label_o = tk.Label(master=root, text="Offset (ms)")
+    label_o.grid(row=6, column=0, sticky="w")
+    offset_limit = tk.Scale(from_=0, to=OFFSET_LIMIT, orient="horizontal", variable=OFFSET, length=200) #a bit buggy
+    offset_limit.grid(row=6, column=1, sticky="w")
+
+    line = ttk.Separator(root, orient="horizontal")
+    line.grid(row=7, column=0, columnspan=2, sticky="ew", pady=5)
+
+    s_b = tk.Button(root, text = "Open Settings", command = open_settings)
+    r_b = tk.Button(root, image = REFRESH_ICON, command = load_settings)
+    s_b.grid(row =8, column = 0, pady=5)
+    r_b.grid(row =8, column = 1, sticky = "w", pady=5)
+    line = ttk.Separator(root, orient="horizontal")
+    line.grid(row=9, column=0, columnspan=2, sticky="ew", pady=5)
+    root.grid_columnconfigure(1, weight=1)
     root.mainloop()
 
 
