@@ -1,4 +1,4 @@
-#VER 0.67.5
+#VER 0.67.6
 
 errors = False
 
@@ -72,7 +72,9 @@ import threading
 
 RESOLUTION = 10 #resolution of spectrograms in ms
 AUDIO_LIMIT = 2 #number of audio files to store
-
+COLOUR1 = "#F2F0B3"
+COLOUR2 = "#C2C093"
+COLOUR3 = "#877A5A"
 
 
 
@@ -208,7 +210,7 @@ class AudioRecorder(tk.Frame):
 
         self.button_choose = tk.Button(
             self,
-            text="Base Audio",
+            text="Load Audio",
             command=self.choose_file
         )
         self.button_rec = tk.Button(
@@ -417,13 +419,13 @@ Defaulting to 0Hz-5000Hz.''')
         
 #TODO
 #Rework the audio loading so that any recording automatically goes into slot 1 and any file is loaded into slot 2
-#Header labels for each tkinter section
 
 
 if __name__ == "__main__":
     root = tk.Tk()
-    root.title("Voice Matcher v0.67.5")
+    root.title("Voice Matcher v0.67.6")
     root.resizable(0, 0)
+    root.iconbitmap("symbol.ico")
     LOWER_LIMIT = tk.IntVar(value = 0)
     UPPER_LIMIT = tk.IntVar(value = 5000)
     OFFSET = tk.IntVar(value = 0)
@@ -435,58 +437,65 @@ if __name__ == "__main__":
     STOP_ICON = tk.PhotoImage(file = "stop.png")
     STOP_ICON = STOP_ICON.subsample(13)
 
-    instructions = tk.Label(master=root, text='''1. Select an audio file using "Base Audio"
-2. Record your own audio to compare
-3. Set the offset to align the two waveforms
-4. Press "Compare" to generate a third spectrogram
-    of the differences between the two recordings''', justify="left", anchor="w")
-    instructions.grid(row=0, column=0, columnspan=10, sticky="w")
+    tk.Label(root, text  = "Instructions", font = "Verdana 9 underline").grid(row=0,column=0, padx = (5, 0), sticky = "w")
+
+    instructions = tk.Label(master=root, text='''1. Set your spectrogram settings
+2. Select an audio file using "Load Audio".
+3. Record your own audio to compare.
+4. Set the offset to align the two waveforms.
+5. Press "Compare" to generate a third spectrogram
+    of the differences between the two recordings.
+    
+-   Press "Open Settings" to adjust default settings
+    and the refresh button to apply your changes.''', justify="left", anchor="w")
+    instructions.grid(row=1, column=0, columnspan=10, sticky="w", padx = (5, 0))
 
     line = ttk.Separator(root, orient="horizontal")
-    line.grid(row=1, column=0, columnspan=10, sticky="ew", pady=5)
-
-    recorder = AudioRecorder(root, filename = RECORDING_FILE_NAME)
-    recorder.grid(row=2, column=0, columnspan=10, sticky="w")
-
-    line = ttk.Separator(root, orient="horizontal")
-    line.grid(row=3, column=0, columnspan=10, sticky="ew", pady=5)
-
+    line.grid(row=2, column=0, columnspan=10, sticky="ew", pady=5)
+    tk.Label(root, text  = "Spectrogram Settings", font = "Verdana 9 underline").grid(row = 3, column = 0, stick = "w", padx = (5,0))
     label_u = tk.Label(master=root, text="Upper Limit (Hz)")
-    label_u.grid(row=4, column=0, sticky="w")
+    label_u.grid(row=4, column=0, sticky="w", padx = (5, 0))
     upper_display_limit = tk.Scale(from_=500, to=12000, orient="horizontal", variable=UPPER_LIMIT, length=200)
     upper_display_limit.grid(row=4, column=1, columnspan = 10, sticky="nw", padx =(0, 10))
 
     label_l = tk.Label(master=root, text="Lower Limit (Hz)")
-    label_l.grid(row=5, column=0, sticky="w")
+    label_l.grid(row=5, column=0, sticky="w", padx = (5, 0))
     lower_display_limit = tk.Scale(from_=0, to=500, orient="horizontal", variable=LOWER_LIMIT, length=200)
     lower_display_limit.grid(row=5, column=1, columnspan = 10, sticky="w", padx =(0, 10))
 
     label_o = tk.Label(master=root, text="Offset (ms)")
-    label_o.grid(row=6, column=0, sticky="w")
+    label_o.grid(row=6, column=0, sticky="w", padx = (5, 0))
     offset_limit = tk.Scale(from_=0, to=OFFSET_LIMIT, orient="horizontal", variable=OFFSET, length=200) #a bit buggy
     offset_limit.grid(row=6, column=1, columnspan = 10, sticky="nw", padx =(0, 10))
 
     line = ttk.Separator(root, orient="horizontal")
     line.grid(row=7, column=0, columnspan=10, sticky="ew", pady=5)
+    tk.Label(root, text  = "Load Audio", font = "Verdana 9 underline").grid(row = 8, column = 0, stick = "w", padx = (5,0))
 
-    s_b = tk.Button(root, text = "Open Settings", command = open_settings)
+    recorder = AudioRecorder(root, filename = RECORDING_FILE_NAME)
+    recorder.grid(row=9, column=0, columnspan=10, sticky="w")
+
+    line = ttk.Separator(root, orient="horizontal")
+    line.grid(row=10, column=0, columnspan=10, sticky="ew", pady=5)
+
+    s_b = tk.Button(root, text = "Open Settings", command = open_settings, bg = COLOUR1, activebackground = COLOUR2)
     r_b = tk.Button(root, image = REFRESH_ICON, command = load_settings)
     s_b.grid(row =100, column = 0, pady=5)
     r_b.grid(row =100, column = 1, sticky = "w", pady=5)
     line = ttk.Separator(root, orient="horizontal")
     line.grid(row=101, column=0, columnspan=10, sticky="ew", pady=5)
 
-    p_l = tk.Label(root, text  = "Playback Loaded Audio")
-    p_l.grid(row = 10, column = 0, sticky = "w", pady = 5)
+    p_l = tk.Label(root, text  = "Play Loaded Audio", font = "Verdana 9 underline")
+    p_l.grid(row = 11, column = 0, sticky = "w", pady = 5, padx = (5, 0))
     for i in range(AUDIO_LIMIT):
         p_l = tk.Label(root, text  = f"Audio {i+1}:")
-        p_l.grid(row = 11+i, column = 0, sticky = "w")
+        p_l.grid(row = 12+i, column = 0, sticky = "w", padx = (5, 0))
         playback_select = tk.Radiobutton(root, variable = PLAYBACK_SEL, value = i)
-        playback_select.grid(row = 11+i, column = 1, padx = (0.9,0))
+        playback_select.grid(row = 12+i, column = 1, padx = (0,183))
     p_b = tk.Button(root, image = PLAY_ICON, command = _play_wav)
-    p_b.grid(row = 10, column = 1, sticky = "w")
+    p_b.grid(row = 11, column = 1, sticky = "w")
     line = ttk.Separator(root, orient="horizontal")
-    line.grid(row=13, column=0, columnspan=10, sticky="ew", pady=5)
+    line.grid(row=14, column=0, columnspan=10, sticky="ew", pady=5)
     root.grid_columnconfigure(1, weight=1)
     root.mainloop()
 
