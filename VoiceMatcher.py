@@ -1,6 +1,7 @@
 #VER 0.67.8
 
 errors = False
+modules_to_install = [] #unused
 
 try:
     import winsound
@@ -362,7 +363,6 @@ class AudioRecorder(tk.Frame):
             wf.setsampwidth(sample_width)
             wf.setframerate(self.fs)
             wf.writeframes(b''.join(self.frames))
-        print("test!")
         self.choose_file(name = name, index = 1)
     def show_spectrogram(self, audio = RECORDING_FILE_NAME, new = False, index = 0):
         y, sr = librosa.load(audio)
@@ -394,7 +394,6 @@ Defaulting to 0Hz-5000Hz.''')
         x = img.get_array()
         try:
             self.spectrograms[index] = x
-            print(index)
         except IndexError:
             self.spectrograms.append(x)
         self._update()
