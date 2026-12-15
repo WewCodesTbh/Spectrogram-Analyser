@@ -1,75 +1,44 @@
 #VER 0.67.8
 
-errors = False
-modules_to_install = [] #unused
+try:
+    import importlib
+except ModuleNotFoundError:
+    print("importlib missing")
+    input("press enter to exit")
+    quit()
 
-try:
-    import winsound
-except ModuleNotFoundError:
-    print("please install winsound")
-    errors = True
-try:
-    import pyaudio
-except ModuleNotFoundError:
-    print("please install pyaudio")
-    errors = True
-try:
-    import time
-except ModuleNotFoundError:
-    print("please install time")
-    errors = True
-try:
-    import wave
-except ModuleNotFoundError:
-    print("please install wave")
-    errors = True
-try:
-    import soundfile as sf
-except ModuleNotFoundError:
-    print("please install soundfile")
-    errors = True
-try:
-    import numpy as np
-except ModuleNotFoundError:
-    print("please install numpy")
-    errors = True
-try:
-    import librosa
-except ModuleNotFoundError:
-    print("please install librosa")
-    errors = True
-try:
-    import matplotlib.pyplot as plt
-except ModuleNotFoundError:
-    print("please install matplotlib")
-    errors = True
-try:
-    import io
-except ModuleNotFoundError:
-    print("please install io")
-    errors = True
-try:
-    import tkinter as tk
-    from tkinter import ttk
-    from tkinter import messagebox
-    import tkinter.filedialog
-except ModuleNotFoundError:
-    print("please install tkinter")
-    errors = True
-try:
-    import threading
-except ModuleNotFoundError:
-    print("please install threading")
-    errors = True
-try:
-    import os
-except ModuleNotFoundError:
-    print("please install os")
-    errors = True
-if errors:
+modules_to_install = [] #unused
+modules = [("winsound", "winsound"),
+           ("pyaudio", "pyaudio"),
+           ("time", "time"),
+           ("wave", "wave"),
+           ("soundfile", "sf"),
+           ("numpy", "np"),
+           ("librosa", "librosa"),
+           ("matplotlib.pyplot", "plt"),
+           ("io", "io"),
+           ("tkinter", "tk"),
+           ("threading", "threading"),
+           ("os", "os")]
+
+for i in modules:
+    module, name = i
+    try:
+        globals()[name] = importlib.import_module(module)
+    except ModuleNotFoundError:
+        modules_to_install.append(module)
+if modules_to_install:
+    print("the following modules are missing: ")
+    for m in modules_to_install:
+        print(m)
+    print("please install these modules")
     input("press enter to quit")
     quit()
-import threading
+
+
+from tkinter import ttk
+from tkinter import messagebox
+import tkinter.filedialog
 
 RESOLUTION = 10 #resolution of spectrograms in ms
 AUDIO_LIMIT = 2 #number of audio files to store
@@ -454,7 +423,7 @@ Defaulting to 0Hz-5000Hz.''')
         
 #TODO
 #axis labels on the compare spectrogram
-
+#error on line 311 is raised when closing the load file dialogue box without selecting a file
 
 
 if __name__ == "__main__":
