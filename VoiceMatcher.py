@@ -178,7 +178,7 @@ def load_settings():
     try:
         f = open("settings.txt")
         data = f.read();f.close()
-        data = [i.replace(" ", "").replace("(", "").replace(")","").split(sep="=")[1] for i in data.split(sep="\n")]
+        data = [i.replace(" ", "").replace("(", "").replace(")","").split(sep="=")[1] for i in data.split(sep="\n") if i != ""]
         global RECORDING_FILE_NAME
         RECORDING_FILE_NAME = data[3]+".wav"
         global OFFSET_LIMIT
@@ -363,7 +363,6 @@ class AudioRecorder(tk.Frame):
             wf.setsampwidth(sample_width)
             wf.setframerate(self.fs)
             wf.writeframes(b''.join(self.frames))
-        print("test!")
         self.choose_file(name = name, index = 1)
     def show_spectrogram(self, audio = RECORDING_FILE_NAME, new = False, index = 0):
         y, sr = librosa.load(audio)
@@ -395,7 +394,6 @@ Defaulting to 0Hz-5000Hz.''')
         x = img.get_array()
         try:
             self.spectrograms[index] = x
-            print(index)
         except IndexError:
             self.spectrograms.append(x)
         self._update()
