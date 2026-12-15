@@ -1,4 +1,4 @@
-#VER 0.67.6
+#VER 0.67.8
 
 errors = False
 
@@ -79,11 +79,14 @@ COLOUR3 = "#877A5A"
 
 
 def pop_up(message, icon = "warning"):
-    '''two types, warning is a yellow triangle warning sign, error is a red X'''
-    messagebox.Message(master = root, **{"message" : message,
+    try:
+        '''two types, warning is a yellow triangle warning sign, error is a red X'''
+        messagebox.Message(master = root, **{"message" : message,
                        "title" : {"warning" : "Warning!", "error" : "Error!"}[icon],
                        "icon" : {"warning" : messagebox.WARNING, "error" : messagebox.ERROR}[icon],
                        "type" : messagebox.OK}).show()
+    except:
+        print("Failed to load a pop up - something has gone very wrong!")
 
 def avg(arr):
     return sum(arr)/len(arr)
@@ -133,11 +136,17 @@ def stop_wav(icon_update = True):
         p_b.configure(image = PLAY_ICON, command = _play_wav)
 
 def _play_wav():
+    if recorder.filenames[PLAYBACK_SEL.get()] == "":
+        pop_up(["Audio has not been loaded yet!", "Nothing has been recorded yet!"][PLAYBACK_SEL.get()])
+        return None
     try:
         p_b.configure(image = STOP_ICON, command = stop_wav)
         play_wav(recorder.filenames[PLAYBACK_SEL.get()])
     except IndexError:
-        pop_up("Audio {0} has not yet been recorded/selected!".format(PLAYBACK_SEL.get()+1))
+        try:
+            pop_up(["Audio has not been loaded yet!", "Nothing has been recorded yet!"][PLAYBACK_SEL.get()])
+        except IndexError:
+            pop_up("Audio {0} has not yet been recorded/selected!".format(PLAYBACK_SEL.get()+1))
         stop_wav()
     except FileNotFoundError:
         pop_up(f"Could not find {recorder.filenames[PLAYBACK_SEL.get()]}", icon = "error")
@@ -148,6 +157,20 @@ def _play_wav():
         stop_wav()
         raise Exception
 
+def delete_recordings():
+    path = os.listdir("recordings/")
+    n = 0
+    for recording in path:
+        if recording.endswith(".wav"):
+            n += 1
+            os.remove(f"recordings/{recording}")
+    recorder.recordings[1] = 0
+    recorder.filenames[1] = ""
+    recorder.spectrograms[1] = ""
+    pop_up("Deleted {0} files.".format(n))
+        
+def close_spectragrams():
+    plt.close('all')
     
 
 def load_settings():
@@ -182,8 +205,8 @@ def load_settings():
         
     except FileNotFoundError:
         pop_up("settings.txt missing!", icon = "error")
-    except (TypeError, ValueError, AttributeError):
-        pop_up("An error occured loading settings, if this error persists redownload the default settings file", icon = "error")
+    except (TypeError, ValueError, AttributeError, KeyError):
+        pop_up("An error occured loading settings, if this error persists redownload the default settings file.", icon = "error")
 
 load_settings()
     
@@ -208,27 +231,26 @@ class AudioRecorder(tk.Frame):
         self.recording = False
         self.frames = []
 
-        self.button_choose = tk.Button(
-            self,
+        self.button_choose = tk.Button(self,
             text="Load Audio",
-            command=self.choose_file
-        )
-        self.button_rec = tk.Button(
-            self,
+            command=self.choose_file)
+        self.button_rec = tk.Button(self,
             text="Record",
-            command=self.toggle_recording
-        )
-        self.button_display = tk.Button(
-            self,
+            command=self.toggle_recording)
+        self.button_display = tk.Button(self,
             text="Compare",
-            command = self.compare_streams
-            )
+            command = self.compare_streams )
+        self.button_delete = tk.Button(
+            self,
+            image = DELETE_ICON,
+            command = delete_recordings)
         self.button_choose.grid(row = 0, column = 0, padx=10, pady=10)
         self.button_rec.grid(row = 0, column = 1, padx=10, pady=10)
         self.button_display.grid(row = 0, column = 2, padx=10, pady=10)
-        self.recordings = []
-        self.spectrograms = []
-        self.filenames = []
+        self.button_delete.grid(row = 0, column = 3, padx=10, pady=10)
+        self.recordings = [0,0]
+        self.spectrograms = ["",""]
+        self.filenames = ["", ""]
 
     def _update(self):
         while len(self.recordings) > AUDIO_LIMIT:
@@ -265,7 +287,6 @@ class AudioRecorder(tk.Frame):
 
     def record(self):
         self.p = pyaudio.PyAudio()
-        print("Recording")
 
         self.stream = self.p.open(format=self.sample_format,
             channels=self.channels,
@@ -284,7 +305,7 @@ class AudioRecorder(tk.Frame):
                 print("Recording error:", e)
                 break
         
-    def choose_file(self, name = None):
+    def choose_file(self, name = None, index = 0):
         if name is None:
             self.opened_file = tk.filedialog.askopenfile().name
         else:
@@ -311,16 +332,22 @@ class AudioRecorder(tk.Frame):
                 if not data:
                     break
                 frames.append(data)
-            self.recordings.append(frames)
-            self.filenames.append(self.opened_file)
-        self.show_spectrogram(audio = self.opened_file)
+            try:
+                self.recordings[index] = frames
+            except IndexError:
+                self.recordings.append(frames)
+            try:
+                self.filenames[index] = self.opened_file
+            except IndexError:
+                self.filenames.append(self.opened_file)
+        self.show_spectrogram(audio = self.opened_file, index = index)
         self._update()
 
     def stop_recording(self):
         if OVERWRITE is False:
-            name = "({0})".format(gen_timestamp())+self.filename
+            name = "recordings/({0})".format(gen_timestamp())+self.filename
         else:
-            name = self.filename
+            name = "recordings/"+self.filename
         self.recording = False
         self.button_rec.config(text="Record")
         self.record_thread.join()
@@ -335,8 +362,9 @@ class AudioRecorder(tk.Frame):
             wf.setsampwidth(sample_width)
             wf.setframerate(self.fs)
             wf.writeframes(b''.join(self.frames))
-        self.choose_file(name = name)
-    def show_spectrogram(self, audio = RECORDING_FILE_NAME, new = False):
+        print("test!")
+        self.choose_file(name = name, index = 1)
+    def show_spectrogram(self, audio = RECORDING_FILE_NAME, new = False, index = 0):
         y, sr = librosa.load(audio)
         stft = librosa.stft(y)
         hop_length = int(RESOLUTION/1000*sr)
@@ -364,15 +392,25 @@ Defaulting to 0Hz-5000Hz.''')
 Defaulting to 0Hz-5000Hz.''')
                 ax.set_ylim(0, 5000)
         x = img.get_array()
-        self.spectrograms.append(x)
+        try:
+            self.spectrograms[index] = x
+            print(index)
+        except IndexError:
+            self.spectrograms.append(x)
         self._update()
         plt.show()
     def compare_streams(self, chunk=1024):
         #offset is given in ms but each spectogram bucket is of width RESOLUTION ms
         try:
             a, b = self.spectrograms
-        except ValueError:
+            if type(a) == str or type(b) == str:
+                print("bullshit")
+                pop_up("Not enough recordings stored to compare!", icon = "error")
+                return None
+        except ValueError as e:
+            raise e
             pop_up("Not enough recordings stored to compare!", icon = "error")
+            return None
         sa, sb = a.shape, b.shape
         if sa[0] != sb[0]:
             pop_up(f"vertical dimensions of samples do not match: {sa[0]}, {sb[0]}", icon = "error")
@@ -408,22 +446,21 @@ Defaulting to 0Hz-5000Hz.''')
             a += distr_b[0]-distr_a[0]
         else:
             b += distr_a[0]-distr_b[0]
-        print(f"normalised: {distr_a}, {distr_b}")
         diff = a-b
         fig, ax = plt.subplots()
-        print("generating")
         img = librosa.display.specshow(diff.data, sr = "44100", hop_length = "1024")
         librosa.display.colorbar_db(img)
         plt.show()
         return diff
         
 #TODO
-#Rework the audio loading so that any recording automatically goes into slot 1 and any file is loaded into slot 2
+#axis labels on the compare spectrogram
+
 
 
 if __name__ == "__main__":
     root = tk.Tk()
-    root.title("Voice Matcher v0.67.6")
+    root.title("Voice Matcher v0.67.8")
     root.resizable(0, 0)
     root.iconbitmap("symbol.ico")
     LOWER_LIMIT = tk.IntVar(value = 0)
@@ -436,6 +473,8 @@ if __name__ == "__main__":
     PLAY_ICON = PLAY_ICON.subsample(13)
     STOP_ICON = tk.PhotoImage(file = "stop.png")
     STOP_ICON = STOP_ICON.subsample(13)
+    DELETE_ICON = tk.PhotoImage(file = "bin.png")
+    DELETE_ICON = DELETE_ICON.subsample(13)
 
     tk.Label(root, text  = "Instructions", font = "Verdana 9 underline").grid(row=0,column=0, padx = (5, 0), sticky = "w")
 
@@ -447,7 +486,7 @@ if __name__ == "__main__":
     of the differences between the two recordings.
     
 -   Press "Open Settings" to adjust default settings
-    and the refresh button to apply your changes.''', justify="left", anchor="w")
+     and the refresh button to apply your changes.''', justify="left", anchor="w")
     instructions.grid(row=1, column=0, columnspan=10, sticky="w", padx = (5, 0))
 
     line = ttk.Separator(root, orient="horizontal")
@@ -468,15 +507,17 @@ if __name__ == "__main__":
     offset_limit = tk.Scale(from_=0, to=OFFSET_LIMIT, orient="horizontal", variable=OFFSET, length=200) #a bit buggy
     offset_limit.grid(row=6, column=1, columnspan = 10, sticky="nw", padx =(0, 10))
 
+    tk.Button(master = root, text = "Close All Spectrograms", command = close_spectragrams).grid(row = 7, column = 0, sticky = "w", pady = 5, padx = (10, 0))
+
     line = ttk.Separator(root, orient="horizontal")
-    line.grid(row=7, column=0, columnspan=10, sticky="ew", pady=5)
-    tk.Label(root, text  = "Load Audio", font = "Verdana 9 underline").grid(row = 8, column = 0, stick = "w", padx = (5,0))
+    line.grid(row=8, column=0, columnspan=10, sticky="ew", pady=5)
+    tk.Label(root, text  = "Load Audio", font = "Verdana 9 underline").grid(row = 9, column = 0, stick = "w", padx = (5,0))
 
     recorder = AudioRecorder(root, filename = RECORDING_FILE_NAME)
-    recorder.grid(row=9, column=0, columnspan=10, sticky="w")
+    recorder.grid(row=10, column=0, columnspan=10, sticky="w")
 
     line = ttk.Separator(root, orient="horizontal")
-    line.grid(row=10, column=0, columnspan=10, sticky="ew", pady=5)
+    line.grid(row=11, column=0, columnspan=10, sticky="ew", pady=5)
 
     s_b = tk.Button(root, text = "Open Settings", command = open_settings, bg = COLOUR1, activebackground = COLOUR2)
     r_b = tk.Button(root, image = REFRESH_ICON, command = load_settings)
@@ -485,17 +526,20 @@ if __name__ == "__main__":
     line = ttk.Separator(root, orient="horizontal")
     line.grid(row=101, column=0, columnspan=10, sticky="ew", pady=5)
 
-    p_l = tk.Label(root, text  = "Play Loaded Audio", font = "Verdana 9 underline")
-    p_l.grid(row = 11, column = 0, sticky = "w", pady = 5, padx = (5, 0))
+    p_l = tk.Label(root, text  = "Play Audio", font = "Verdana 9 underline")
+    p_l.grid(row = 12, column = 0, sticky = "w", pady = 5, padx = (5, 0))
     for i in range(AUDIO_LIMIT):
-        p_l = tk.Label(root, text  = f"Audio {i+1}:")
-        p_l.grid(row = 12+i, column = 0, sticky = "w", padx = (5, 0))
+        try:
+            p_l = tk.Label(root, text  = "{0}:".format(["Loaded Audio", "Recording"][i]))
+        except IndexError:
+            p_l = tk.Label(root, text  = f"Audio {i}")
+        p_l.grid(row = 13+i, column = 0, sticky = "w", padx = (5, 0))
         playback_select = tk.Radiobutton(root, variable = PLAYBACK_SEL, value = i)
-        playback_select.grid(row = 12+i, column = 1, padx = (0,183))
+        playback_select.grid(row = 13+i, column = 1, padx = (0,183))
     p_b = tk.Button(root, image = PLAY_ICON, command = _play_wav)
-    p_b.grid(row = 11, column = 1, sticky = "w")
+    p_b.grid(row = 12, column = 1, sticky = "w")
     line = ttk.Separator(root, orient="horizontal")
-    line.grid(row=14, column=0, columnspan=10, sticky="ew", pady=5)
+    line.grid(row=15, column=0, columnspan=10, sticky="ew", pady=5)
     root.grid_columnconfigure(1, weight=1)
     root.mainloop()
 
