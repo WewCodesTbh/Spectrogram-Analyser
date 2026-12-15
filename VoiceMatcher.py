@@ -7,7 +7,7 @@ except ModuleNotFoundError:
     input("press enter to exit")
     quit()
 
-modules_to_install = [] #unused
+modules_to_install = []
 modules = [("winsound", "winsound"),
            ("pyaudio", "pyaudio"),
            ("time", "time"),
