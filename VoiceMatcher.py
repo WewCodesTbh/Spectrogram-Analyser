@@ -1,39 +1,138 @@
-#VER 0.67.8
+#VER 0.67.9
 
-try:
-    import importlib
-except ModuleNotFoundError:
-    print("importlib missing")
-    input("press enter to exit")
-    quit()
 
-modules_to_install = []
-modules = [("winsound", "winsound"),
+####
+# SMART INSTALLER!
+####
+
+modules = [("importlib", "importlib"),
+           ("winsound", "winsound"),
            ("pyaudio", "pyaudio"),
            ("time", "time"),
            ("wave", "wave"),
            ("soundfile", "sf"),
            ("numpy", "np"),
            ("librosa", "librosa"),
-           ("matplotlib.pyplot", "plt"),
+           ("matplotlib.pyplot", "plt", "matplotlib"),
            ("io", "io"),
            ("tkinter", "tk"),
            ("threading", "threading"),
-           ("os", "os")]
+           ("scipy", "scipy")]
 
-for i in modules:
-    module, name = i
-    try:
-        globals()[name] = importlib.import_module(module)
-    except ModuleNotFoundError:
-        modules_to_install.append(module)
-if modules_to_install:
-    print("the following modules are missing: ")
-    for m in modules_to_install:
-        print(m)
-    print("please install these modules")
-    input("press enter to quit")
+imported_modules = dict()
+
+try:
+    import importlib
+except ModuleNotFoundError:
+    print("importlib package missing")
+    input("press enter to exit")
     quit()
+try:
+    import subprocess
+except ModuleNotFoundError:
+    print("importlib package missing")
+    input("press enter to exit")
+    quit()
+try:
+    import os
+except ModuleNotFoundError:
+    print("importlib package missing")
+    input("press enter to exit")
+    quit()
+try:
+    import sys
+except ModuleNotFoundError:
+    print("importlib package missing")
+    input("press enter to exit")
+    quit()
+
+def import_list(modules):
+    '''Imports a list of tuples (module name, aliais) and returns all modules
+that fail to import, if you don't wish to use an aliais simply include the
+module name.
+
+Returns True if all modules import without issue, false otherwise'''
+    failed_imports = []
+    failed_import_names = []
+    for i in modules:
+        try:
+            module, name = [i[0], i[1]]
+        except IndexError: #if no alias is specified
+            module = i
+            name = module
+        try:
+            globals()[name] = importlib.import_module(module)
+            imported_modules[name] = module
+        except ModuleNotFoundError:
+            failed_imports.append(i)
+            failed_import_names.append(module)
+    if failed_imports:
+        print(f"The following modules failed to import {failed_import_names}")
+        return False, failed_imports
+    return True, failed_imports #flag to determine if all modules succesfully imported
+
+def import_and_install(modules, install = None):
+    '''Runs import_list and automatically installs missing modules
+       if the install name is different to the module name (e.g. Pillow and PIL)
+       then you can add the install name as a third component in the tuple
+       Install being None prompts the user to chose to install, False doesn't install, True force installs'''
+    _, failed_imports = import_list(modules)
+    if failed_imports:
+        try:
+            if install is None:
+                install = {"y" : True, "n" : False}[input("Would you like to install the missing modules? (y/n)").lower()[0]]
+        except (IndexError, KeyError):
+            return False, [], "invalid selection"
+        if not install:
+            return False, [], "no selected"
+        failed_installs = []
+        for i in failed_imports:
+            if type(i) == str:
+                module, name, install_name = [i]*3
+            else:
+                try:
+                    module, name, install_name = i
+                except ValueError:
+                    try:
+                        module, name, install_name = [i[0], i[1], i[0]]
+                    except IndexError:
+                        try:
+                            module, name, install_name = [i[0]]*3
+                        except:
+                            failed_installs.append(install_name)
+            res = subprocess.run([sys.executable, "-m", "pip", "install", install_name])
+            if res.returncode:
+                failed_installs.append(install_name)
+        if failed_installs:
+            print(f"Failed to install {failed_installs}")
+            return False, failed_installs, "failed installs"
+        else:
+            print("Installed all packages successfully, reattempting to import")
+            _, failed_imports = import_list(modules)
+            if not failed_imports:
+                return True, [], "installed"
+            if failed_imports:
+                print(f"Unable to import {failed_imports}")
+                try:
+                    retry = {"y" : True, "n" : False}[input("Retry? (y/n)").lower()[0]]
+                except (IndexError, KeyError):
+                    return False, failed_imports, "failed installs, invalid retry selection"
+                if not retry:
+                    return False, failed_imports, "failed installs"
+                import_and_install(failed_imports, True)
+     
+    return True, [], "loaded"
+
+res, _, _ = import_and_install(modules)
+if not res:
+    input("press enter to exit")
+    quit()
+if res:
+    print("succesfully loaded")
+
+####
+# APPLICATION!
+####
 
 
 from tkinter import ttk
@@ -130,17 +229,19 @@ def _play_wav():
 def delete_recordings():
     path = os.listdir("recordings/")
     n = 0
-    for recording in path:
-        if recording.endswith(".wav"):
-            n += 1
-            os.remove(f"recordings/{recording}")
-    recorder.recordings[1] = 0
-    recorder.filenames[1] = ""
-    recorder.spectrograms[1] = ""
-    pop_up("Deleted {0} files.".format(n))
+    if messagebox.askyesno(title = "Are you sure?", message = "Are you sure you want to delete all stored recordings?"):
+        for recording in path:
+            if recording.endswith(".wav"):
+                n += 1
+                os.remove(f"recordings/{recording}")
+        recorder.recordings[1] = 0
+        recorder.filenames[1] = ""
+        recorder.spectrograms[1] = ""
+        pop_up("Deleted {0} files.".format(n))
         
 def close_spectragrams():
-    plt.close('all')
+    if messagebox.askyesno(title = "Are you sure?", message = "Are you sure you want to close all spectrograms?"):
+        plt.close('all')
     
 
 def load_settings():
@@ -428,7 +529,7 @@ Defaulting to 0Hz-5000Hz.''')
 
 if __name__ == "__main__":
     root = tk.Tk()
-    root.title("Voice Matcher v0.67.8")
+    root.title("Voice Matcher v0.67.9")
     root.resizable(0, 0)
     root.iconbitmap("icons/symbol.ico")
     LOWER_LIMIT = tk.IntVar(value = 0)
